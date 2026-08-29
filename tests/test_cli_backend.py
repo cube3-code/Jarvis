@@ -295,5 +295,35 @@ class BackendSelectionTest(unittest.TestCase):
         self.assertIn("an", describe_failure(RuntimeError("not logged in")).lower())
 
 
+class PiperLookupTest(unittest.TestCase):
+    """pip legt piper ins Venv, nicht in den PATH - das muss gefunden werden."""
+
+    def test_finds_binary_next_to_the_interpreter(self) -> None:
+        import os
+        import tempfile
+        from unittest import mock
+        from jarvis.audio.tts import find_piper
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_venv_bin = Path(tmp) / "bin"
+            fake_venv_bin.mkdir()
+            (fake_venv_bin / "piper").write_text("#!/bin/sh\n")
+            (fake_venv_bin / "piper").chmod(0o755)
+            with mock.patch("sys.executable", str(fake_venv_bin / "python")):
+                found = find_piper("piper")
+            self.assertEqual(found, str(fake_venv_bin / "piper"))
+
+    def test_absolute_path_is_used_as_given(self) -> None:
+        from jarvis.audio.tts import find_piper
+        self.assertIsNone(find_piper("/gibt/es/nicht/piper"))
+        self.assertEqual(find_piper(sys.executable), sys.executable)
+
+    def test_falls_back_to_path(self) -> None:
+        from unittest import mock
+        from jarvis.audio.tts import find_piper
+        with mock.patch("shutil.which", return_value="/usr/bin/piper"):
+            self.assertEqual(find_piper("piper"), "/usr/bin/piper")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -65,8 +65,19 @@ blue "[5/5] Claude-Code-CLI"
 if command -v claude >/dev/null 2>&1; then
   green "      schon vorhanden ($(claude --version 2>/dev/null | head -1))"
 elif command -v npm >/dev/null 2>&1; then
-  npm install -g @anthropic-ai/claude-code || \
-    warn "      Installation fehlgeschlagen - von Hand: npm install -g @anthropic-ai/claude-code"
+  # Globale npm-Installationen landen unter dem npm-Prefix (auf Arch /usr) und
+  # brauchen dort Schreibrechte. Ohne sudo scheitert das mit EACCES.
+  NPM_PREFIX="$(npm config get prefix 2>/dev/null || echo /usr)"
+  if [[ -w "${NPM_PREFIX}/lib" ]]; then
+    NPM_INSTALL=(npm install -g @anthropic-ai/claude-code)
+  else
+    warn "      ${NPM_PREFIX} gehört root - Installation mit sudo"
+    NPM_INSTALL=(sudo npm install -g @anthropic-ai/claude-code)
+  fi
+  if ! "${NPM_INSTALL[@]}"; then
+    warn "      Installation fehlgeschlagen."
+    warn "      Von Hand:  sudo npm install -g @anthropic-ai/claude-code"
+  fi
 else
   warn "      npm fehlt - CLI bitte manuell installieren:"
   warn "      npm install -g @anthropic-ai/claude-code"

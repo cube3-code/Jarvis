@@ -114,8 +114,13 @@ def _check_setup(cfg: Config) -> int:
         except ImportError:
             report(f"Python-Modul {module}", False, hint)
 
-    report("Piper-Binary", shutil.which(cfg.tts.binary) is not None,
+    from .audio.tts import find_piper
+
+    piper = find_piper(cfg.tts.binary)
+    report("Piper-Binary", piper is not None,
            "scripts/install.sh ausführen oder 'paru -S piper-tts-bin'")
+    if piper is not None:
+        print(f"       gefunden: {piper}")
     report(f"Stimme Deutsch ({Path(cfg.tts.voice_de).name})",
            Path(cfg.tts.voice_de).is_file(), "scripts/download-models.sh ausführen")
     report(f"Stimme Englisch ({Path(cfg.tts.voice_en).name})",

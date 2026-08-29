@@ -10,9 +10,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -50,10 +52,14 @@ class TextToSpeech:
 
     # -- Verfügbarkeit -------------------------------------------------
 
+    def resolve_binary(self) -> str | None:
+        """Findet das Piper-Programm."""
+        return find_piper(self.cfg.binary)
+
     def available(self) -> bool:
         if not self.cfg.enabled:
             return False
-        if shutil.which(self.cfg.binary) is None:
+        if self.resolve_binary() is None:
             log.warning("Piper-Binary '%s' nicht gefunden - TTS deaktiviert", self.cfg.binary)
             return False
         if not Path(self.voice_for("de")).is_file():
@@ -89,7 +95,7 @@ class TextToSpeech:
             self._output_flag = "--output_raw"
             try:
                 help_text = subprocess.run(
-                    [self.cfg.binary, "--help"],
+                    [self.resolve_binary() or self.cfg.binary, "--help"],
                     capture_output=True, text=True, timeout=15, check=False,
                 ).stdout
                 if "--output-raw" in help_text and "--output_raw" not in help_text:
@@ -128,7 +134,7 @@ class TextToSpeech:
         import sounddevice as sd
 
         cmd = [
-            self.cfg.binary,
+            self.resolve_binary() or self.cfg.binary,
             "--model", voice,
             self._raw_flag(),
             "--length_scale", str(self.cfg.length_scale),
@@ -175,3 +181,23 @@ class TextToSpeech:
             if proc.returncode not in (0, None) and completed:
                 log.warning("Piper endete mit %s: %s", proc.returncode, stderr.decode()[:200])
         return completed
+
+
+def find_piper(configured: str) -> str | None:
+    """Sucht das Piper-Programm an den Stellen, an denen es landen kann.
+
+    `pip install piper-tts` legt es neben den laufenden Interpreter (also ins
+    Venv), nicht in den PATH. Wer Jarvis mit `.venv/bin/python` startet, ohne
+    das Venv zu aktivieren, findet es dort deshalb nicht über den PATH - und
+    genau so steht es in der Anleitung. Reihenfolge: ausdrücklicher Pfad,
+    Venv des laufenden Interpreters, PATH.
+    """
+    if configured and os.path.sep in configured:
+        return configured if os.access(configured, os.X_OK) else None
+
+    name = configured or "piper"
+    beside = Path(sys.executable).parent / name
+    if os.access(beside, os.X_OK):
+        return str(beside)
+
+    return shutil.which(name)
