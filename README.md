@@ -157,6 +157,13 @@ Auf CPU spürbar langsamer, mit NVIDIA-GPU kaum.
 **Whisper findet die GPU nicht.** `sudo pacman -S cudnn`, dann
 `JARVIS_STT_DEVICE=cuda`.
 
+**`install.sh` bricht mit vielen 404-Fehlern ab.** Die lokale Paketdatenbank ist
+veraltet — die eingetragenen Paketversionen liegen nicht mehr auf den Mirrors.
+Arch und CachyOS brauchen dann eine vollständige Aktualisierung
+(Teilaktualisierungen werden nicht unterstützt): `sudo pacman -Syu`, danach
+`./scripts/install.sh` erneut. Wenn dabei der Kernel erneuert wird, vorher
+neu starten.
+
 **„Die Anmeldung wird nicht akzeptiert."** Die CLI ist abgemeldet. Einmal
 `claude` im Terminal starten, anmelden, `/exit` — danach läuft Jarvis wieder.
 

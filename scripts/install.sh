@@ -19,8 +19,21 @@ if command -v pacman >/dev/null 2>&1; then
   # ffmpeg:    Audio-Dekodierung für faster-whisper
   # espeak-ng: Phonemisierung für Piper
   # nodejs/npm: für die Claude-Code-CLI, über die Jarvis dein Abo nutzt
-  sudo pacman -S --needed --noconfirm \
-    python python-pip base-devel portaudio ffmpeg espeak-ng nodejs npm
+  if ! sudo pacman -S --needed --noconfirm \
+      python python-pip base-devel portaudio ffmpeg espeak-ng nodejs npm; then
+    echo
+    warn "Die Paketinstallation ist fehlgeschlagen."
+    warn ""
+    warn "Wenn oben viele 404-Fehler von den Mirrors stehen, ist die lokale"
+    warn "Paketdatenbank veraltet: die dort eingetragenen Versionen liegen nicht"
+    warn "mehr auf den Servern. Arch und CachyOS brauchen dann eine vollständige"
+    warn "Systemaktualisierung - Teilaktualisierungen werden nicht unterstützt:"
+    warn ""
+    warn "    sudo pacman -Syu"
+    warn ""
+    warn "Danach dieses Skript erneut starten:  ./scripts/install.sh"
+    exit 1
+  fi
 else
   warn "[1/5] Kein pacman gefunden - Systempakete bitte manuell installieren:"
   warn "      python, portaudio, ffmpeg, espeak-ng, nodejs, npm"
