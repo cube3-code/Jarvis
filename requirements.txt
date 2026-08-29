@@ -1,0 +1,20 @@
+# Claude-Anbindung: im Standardbetrieb läuft Jarvis über die Claude-Code-CLI
+# und das vorhandene Abo - dafür wird kein Python-Paket gebraucht.
+# Das SDK ist nur für JARVIS_BACKEND=api nötig (verbraucht API-Guthaben):
+#   pip install "anthropic>=1.2"
+
+# HUD-Server
+aiohttp>=3.9
+
+# Audio
+sounddevice>=0.4.6
+numpy>=1.24
+
+# Spracherkennung (lokal)
+faster-whisper>=1.0
+
+# Sprachausgabe (lokal) - liefert das `piper`-Kommando mit
+piper-tts>=1.2
+
+# Systemtelemetrie
+psutil>=5.9

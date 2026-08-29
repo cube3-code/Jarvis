@@ -1,0 +1,32 @@
+# Nutzer-Dienst: automatischer Start mit der Desktop-Sitzung.
+#
+#   mkdir -p ~/.config/systemd/user
+#   sed "s|%JARVIS_DIR%|$PWD|g" systemd/jarvis.service > ~/.config/systemd/user/jarvis.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now jarvis
+#   journalctl --user -u jarvis -f
+
+[Unit]
+Description=J.A.R.V.I.S. Sprachassistent
+# Audio kommt über PipeWire - erst starten, wenn der Sound-Stack steht.
+After=pipewire.service graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%JARVIS_DIR%
+ExecStart=%JARVIS_DIR%/.venv/bin/python -m jarvis
+Restart=on-failure
+RestartSec=5
+# Whisper-Modell laden dauert beim ersten Start
+TimeoutStartSec=300
+
+# Etwas Absicherung: der Dienst braucht keinen Schreibzugriff aufs System.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/jarvis %h/.cache
+
+[Install]
+WantedBy=graphical-session.target

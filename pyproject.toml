@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jarvis-hud"
+version = "0.1.0"
+description = "Lokaler Sprachassistent im Jarvis-Stil mit Claude-Anbindung und HUD"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp>=3.9",
+    "sounddevice>=0.4.6",
+    "numpy>=1.24",
+    "faster-whisper>=1.0",
+    "piper-tts>=1.2",
+    "psutil>=5.9",
+]
+
+[project.optional-dependencies]
+# Nur nötig für JARVIS_BACKEND=api; der Standardbetrieb läuft über das Abo.
+api = ["anthropic>=1.2"]
+
+[project.scripts]
+jarvis = "jarvis.__main__:main"
+
+[tool.setuptools]
+packages = ["jarvis", "jarvis.audio", "jarvis.brain"]
+
+[tool.setuptools.package-data]
+jarvis = ["persona.md"]
