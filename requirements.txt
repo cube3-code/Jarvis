@@ -1,0 +1,18 @@
+# Claude-Anbindung
+anthropic>=1.2
+
+# HUD-Server
+aiohttp>=3.9
+
+# Audio
+sounddevice>=0.4.6
+numpy>=1.24
+
+# Spracherkennung (lokal)
+faster-whisper>=1.0
+
+# Sprachausgabe (lokal) - liefert das `piper`-Kommando mit
+piper-tts>=1.2
+
+# Systemtelemetrie
+psutil>=5.9
