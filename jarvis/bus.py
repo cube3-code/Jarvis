@@ -31,7 +31,7 @@ class EventBus:
             self._state = {"state": payload.get("state"), "detail": payload.get("detail")}
 
         # Nur inhaltliche Events wiederholen - Pegel und Telemetrie sind Wegwerfware.
-        if kind not in {"level", "telemetry", "reply_delta"}:
+        if kind not in {"level", "telemetry", "reply_delta", "quota"}:
             self._replay.append(event)
             del self._replay[: max(0, len(self._replay) - self._replay_size)]
 

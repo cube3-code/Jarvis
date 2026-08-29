@@ -111,9 +111,26 @@ class TtsConfig:
 
 
 @dataclass
+class CliConfig:
+    """Claude-Code-CLI als Backend - läuft über das Abo, nicht über die API."""
+
+    binary: str = "claude"
+    # Leer = die CLI entscheidet (Standardmodell des Abos).
+    model: str = ""
+    # Arbeitsverzeichnis des CLI-Prozesses. Leer = aktuelles Verzeichnis.
+    working_dir: str = ""
+    # Sekunden, die eine Antwort höchstens dauern darf.
+    timeout_s: float = 180.0
+
+
+@dataclass
 class BrainConfig:
     """Anbindung an Claude."""
 
+    # claude_cli = vorhandenes Abo über die Claude-Code-CLI (keine API-Kosten)
+    # api       = direkter API-Zugriff, verbraucht API-Guthaben
+    backend: str = "claude_cli"
+    cli: CliConfig = field(default_factory=CliConfig)
     model: str = "claude-opus-5"
     max_tokens: int = 8_000
     effort: str = "medium"        # low | medium | high | xhigh | max
@@ -187,6 +204,11 @@ class Config:
         cfg.tts.length_scale = _env_float("JARVIS_TTS_SPEED", cfg.tts.length_scale)
         cfg.tts.output_device = cfg.audio.output_device
 
+        cfg.brain.backend = _env("JARVIS_BACKEND", cfg.brain.backend).strip().lower()
+        cfg.brain.cli.binary = _env("JARVIS_CLAUDE_BIN", cfg.brain.cli.binary)
+        cfg.brain.cli.model = _env("JARVIS_CLI_MODEL", cfg.brain.cli.model)
+        cfg.brain.cli.working_dir = _env("JARVIS_CLI_CWD", cfg.brain.cli.working_dir)
+        cfg.brain.cli.timeout_s = _env_float("JARVIS_CLI_TIMEOUT", cfg.brain.cli.timeout_s)
         cfg.brain.model = _env("JARVIS_MODEL", cfg.brain.model)
         cfg.brain.max_tokens = _env_int("JARVIS_MAX_TOKENS", cfg.brain.max_tokens)
         cfg.brain.effort = _env("JARVIS_EFFORT", cfg.brain.effort)

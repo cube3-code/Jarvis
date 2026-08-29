@@ -7,12 +7,17 @@ Claude Rechercheergebnisse, Listen und Details ablegen kann.
 
 ```
 Mikrofon ──► VAD ──► Whisper ──► Wake-Word ──► Claude ──► Piper ──► Lautsprecher
-   (lokal)   (lokal)   (lokal)      (lokal)     (API)     (lokal)
+   (lokal)   (lokal)   (lokal)      (lokal)     (Abo)     (lokal)
                                        │
                                        └──► HUD (WebSocket, localhost)
 ```
 
 Den Rechner verlässt nur der erkannte **Text** — nie dein Audio.
+
+Für das Denken nutzt Jarvis standardmäßig **dein vorhandenes Claude-Abo** über die
+Claude-Code-CLI. Es wird kein API-Schlüssel gebraucht und es entstehen **keine
+Kosten pro Frage**; verbraucht wird das Kontingent des Abos, dessen Auslastung das
+HUD anzeigt.
 
 ---
 
@@ -35,13 +40,22 @@ Das Skript installiert Systempakete (`portaudio`, `ffmpeg`, `espeak-ng`), legt e
 Python-Venv unter `.venv/` an, zieht die Abhängigkeiten und lädt die
 Piper-Stimmen nach `~/.local/share/jarvis/models/`.
 
-Danach den API-Schlüssel eintragen — aus der
-[Anthropic Console](https://console.anthropic.com/settings/keys). Trag deinen
-Editor ein; `nano` ist auf CachyOS immer da:
+Danach einmalig bei Claude anmelden — dafür reicht dein Abo:
 
 ```bash
-nano .env         # ANTHROPIC_API_KEY=sk-ant-...
+claude
 ```
+
+Beim ersten Start führt die CLI durch die Anmeldung im Browser. Danach `/exit`.
+Fehlt die CLI noch, installiert `install.sh` sie mit; von Hand geht auch:
+
+```bash
+npm install -g @anthropic-ai/claude-code
+```
+
+Eine `.env` ist für den Standardbetrieb **nicht nötig**. Wer etwas ändern will
+(Stimme, Mikrofon, Whisper-Modell), kopiert `.env.example` nach `.env` und passt
+an — dort steht auch, wie man auf den kostenpflichtigen API-Zugang umstellt.
 
 Einrichtung prüfen:
 
@@ -110,8 +124,10 @@ ausmachen:
 
 | Variable | Standard | Wirkung |
 |---|---|---|
-| `JARVIS_MODEL` | `claude-opus-5` | `claude-sonnet-5` antwortet schneller und kostet weniger |
-| `JARVIS_EFFORT` | `medium` | `low` für kürzere Wartezeit, `high` für harte Fragen |
+| `JARVIS_BACKEND` | `claude_cli` | `api` schaltet auf den kostenpflichtigen API-Zugang um |
+| `JARVIS_CLI_MODEL` | leer | Modell der CLI; leer = Standardmodell deines Abos |
+| `JARVIS_MODEL` | `claude-opus-5` | nur bei `JARVIS_BACKEND=api` |
+| `JARVIS_EFFORT` | `medium` | nur bei `JARVIS_BACKEND=api` |
 | `JARVIS_STT_MODEL` | `medium` | `small` auf schwacher CPU, `large-v3-turbo` mit GPU |
 | `JARVIS_VAD_FACTOR` | `3.0` | Höher = unempfindlicher gegen Hintergrundgeräusche |
 | `JARVIS_WAKE_WORD` | `true` | `false` = reagiert auf alles (nur in ruhiger Umgebung) |
@@ -141,6 +157,13 @@ Auf CPU spürbar langsamer, mit NVIDIA-GPU kaum.
 **Whisper findet die GPU nicht.** `sudo pacman -S cudnn`, dann
 `JARVIS_STT_DEVICE=cuda`.
 
+**„Die Anmeldung wird nicht akzeptiert."** Die CLI ist abgemeldet. Einmal
+`claude` im Terminal starten, anmelden, `/exit` — danach läuft Jarvis wieder.
+
+**„Das Nutzungskontingent ist aufgebraucht."** Das Abo-Fenster ist voll. Im HUD
+steht unter *Kontingent*, wie es aussieht; nach dem Reset geht es von selbst
+weiter.
+
 ---
 
 ## Aufbau
@@ -158,19 +181,39 @@ jarvis/
     stt.py         faster-whisper
     tts.py         Piper, satzweise gestreamt
   brain/
-    client.py      Claude: Streaming, Werkzeug-Schleife, Verlauf
+    __init__.py    Backend-Auswahl (Abo oder API)
+    cli.py         Claude-Code-CLI als Backend - läuft über das Abo
+    client.py      Anthropic-API als Backend - verbraucht API-Guthaben
+    mcp_server.py  reicht Jarvis' Werkzeuge an die CLI weiter
+    sentences.py   zerlegt den Antwortstrom satzweise für die Sprachausgabe
+    errors.py      Fehler beider Backends -> sprechbarer Satz
     tools.py       Lokale Werkzeuge (Systemstatus, HUD, Notizen)
 hud/               Oberfläche (HTML/CSS/JS, keine Frameworks)
 tests/             Kernlogik ohne Hardware
 ```
 
-Tests: `python tests/test_logic.py`
+Tests: `python tests/test_logic.py` und `python tests/test_cli_backend.py`
 
 ---
 
-## Kosten
+## Kosten und Kontingent
 
-Nur die Claude-Anfragen kosten etwas; Erkennung und Ausgabe sind lokal und
-kostenlos. Eine typische kurze Frage-Antwort-Runde mit Opus 5 liegt im
-niedrigen einstelligen Cent-Bereich, eine Runde mit Websuche etwas darüber.
-Wer viel plaudert, fährt mit `JARVIS_MODEL=claude-sonnet-5` deutlich günstiger.
+Im Standardbetrieb (`JARVIS_BACKEND=claude_cli`) entstehen **keine zusätzlichen
+Kosten**: Spracherkennung und Ausgabe laufen lokal, und das Denken läuft über
+dein bestehendes Claude-Abo. Es wird kein API-Guthaben angefasst.
+
+Was sich verbraucht, ist das **Nutzungskontingent des Abos**. Die CLI meldet nach
+jeder Antwort, wie voll die beiden Fenster sind — ein rollendes
+5-Stunden-Fenster und ein Wochenfenster. Jarvis zeigt beides im HUD unter
+*Kontingent* an; ab 80 Prozent färbt sich die Zeile, ab 95 Prozent wird sie rot.
+Ist ein Fenster aufgebraucht, sagt Jarvis das und wartet auf den Reset, statt
+still zu scheitern.
+
+Sparsamer wird es mit einem kleineren Modell (`JARVIS_CLI_MODEL=claude-sonnet-5`)
+und mit kurzen Fragen — jede Runde schickt den bisherigen Gesprächsverlauf mit.
+Der Knopf *Neu* setzt den Verlauf zurück und macht die nächste Runde wieder
+billig.
+
+Wer stattdessen den API-Zugang nutzt (`JARVIS_BACKEND=api`), zahlt pro Anfrage
+nach den üblichen API-Preisen; dann ist auch `pip install "anthropic>=1.2"`
+nötig.

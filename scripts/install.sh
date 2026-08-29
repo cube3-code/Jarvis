@@ -14,20 +14,21 @@ blue "== J.A.R.V.I.S. Einrichtung =="
 # --- Systempakete ---------------------------------------------------------
 
 if command -v pacman >/dev/null 2>&1; then
-  blue "[1/4] Systempakete (sudo pacman)"
+  blue "[1/5] Systempakete (sudo pacman)"
   # portaudio: Mikrofonzugriff über sounddevice
   # ffmpeg:    Audio-Dekodierung für faster-whisper
   # espeak-ng: Phonemisierung für Piper
+  # nodejs/npm: für die Claude-Code-CLI, über die Jarvis dein Abo nutzt
   sudo pacman -S --needed --noconfirm \
-    python python-pip base-devel portaudio ffmpeg espeak-ng
+    python python-pip base-devel portaudio ffmpeg espeak-ng nodejs npm
 else
-  warn "[1/4] Kein pacman gefunden - Systempakete bitte manuell installieren:"
-  warn "      python, portaudio, ffmpeg, espeak-ng"
+  warn "[1/5] Kein pacman gefunden - Systempakete bitte manuell installieren:"
+  warn "      python, portaudio, ffmpeg, espeak-ng, nodejs, npm"
 fi
 
 # --- Virtuelle Umgebung ---------------------------------------------------
 
-blue "[2/4] Python-Umgebung unter ${VENV}"
+blue "[2/5] Python-Umgebung unter ${VENV}"
 if [[ ! -d "${VENV}" ]]; then
   python -m venv "${VENV}"
 fi
@@ -35,7 +36,7 @@ fi
 source "${VENV}/bin/activate"
 python -m pip install --upgrade pip wheel >/dev/null
 
-blue "[3/4] Python-Abhängigkeiten"
+blue "[3/5] Python-Abhängigkeiten"
 pip install -r "${ROOT}/requirements.txt"
 
 # NVIDIA erkannt? Dann den CUDA-Pfad für faster-whisper ergänzen.
@@ -44,20 +45,35 @@ if command -v nvidia-smi >/dev/null 2>&1; then
   warn  "      Falls cuDNN fehlt: sudo pacman -S cudnn"
 fi
 
+# --- Claude-Code-CLI ------------------------------------------------------
+# Über sie läuft Jarvis' Denken auf dem vorhandenen Abo, ohne API-Kosten.
+
+blue "[5/5] Claude-Code-CLI"
+if command -v claude >/dev/null 2>&1; then
+  green "      schon vorhanden ($(claude --version 2>/dev/null | head -1))"
+elif command -v npm >/dev/null 2>&1; then
+  npm install -g @anthropic-ai/claude-code || \
+    warn "      Installation fehlgeschlagen - von Hand: npm install -g @anthropic-ai/claude-code"
+else
+  warn "      npm fehlt - CLI bitte manuell installieren:"
+  warn "      npm install -g @anthropic-ai/claude-code"
+fi
+
 # --- Sprachmodelle --------------------------------------------------------
 
-blue "[4/4] Sprachmodelle"
+blue "[4/5] Sprachmodelle"
 bash "${ROOT}/scripts/download-models.sh"
 
 # --- Konfiguration --------------------------------------------------------
 
-if [[ ! -f "${ROOT}/.env" ]]; then
-  cp "${ROOT}/.env.example" "${ROOT}/.env"
-  warn "\n.env wurde angelegt - trag dort deinen ANTHROPIC_API_KEY ein."
-fi
+# Eine .env ist im Abo-Betrieb nicht nötig - nur für eigene Einstellungen.
 
 green "\nFertig."
 echo
+if ! claude -p ok --output-format json >/dev/null 2>&1; then
+  warn "  Noch nicht angemeldet. Einmal 'claude' starten, anmelden, dann /exit."
+  echo
+fi
 echo "  Prüfen:  ${VENV}/bin/python -m jarvis --check"
 echo "  Starten: ${VENV}/bin/python -m jarvis --open"
 echo

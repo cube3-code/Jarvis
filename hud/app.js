@@ -192,6 +192,19 @@
     gauge.dataset.warn = value >= 90 ? "crit" : value >= 70 ? "true" : "false";
   }
 
+  function applyQuota(msg) {
+    const row = document.getElementById("quota-row");
+    const out = document.getElementById("quota-detail");
+    if (!row || !out) return;
+    const five = Number(msg.five_hour) || 0;
+    const seven = Number(msg.seven_day) || 0;
+    row.hidden = false;
+    out.textContent = `${five.toFixed(0)} % / 5 h · ${seven.toFixed(0)} % / Woche`;
+    // Ab 80 Prozent färbt sich die Zeile, ab 95 wird sie rot.
+    out.dataset.level = five >= 95 || seven >= 95 ? "high"
+      : five >= 80 || seven >= 80 ? "warn" : "ok";
+  }
+
   function applyTelemetry(data) {
     setGauge("cpu", data.cpu);
     setGauge("ram", data.ram);
@@ -255,6 +268,9 @@
         break;
       case "telemetry":
         applyTelemetry(msg);
+        break;
+      case "quota":
+        applyQuota(msg);
         break;
       case "heard":
         el.heard.textContent = msg.addressed ? "" : `überhört: „${msg.text}"`;

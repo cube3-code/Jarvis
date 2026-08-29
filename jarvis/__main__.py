@@ -31,6 +31,38 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _claude_login_state(binary: str) -> tuple[bool, str]:
+    """Fragt die CLI, ob sie angemeldet ist.
+
+    Ein kurzer Lauf ohne Werkzeuge ist der verlässlichste Test - eine reine
+    Dateiprüfung würde abgelaufene Anmeldungen nicht bemerken.
+    """
+    import json
+    import subprocess
+
+    try:
+        proc = subprocess.run(
+            [binary, "-p", "ok", "--output-format", "json", "--restricted"],
+            capture_output=True, text=True, timeout=90,
+        )
+    except FileNotFoundError:
+        return False, "CLI nicht ausführbar"
+    except subprocess.TimeoutExpired:
+        return False, "CLI antwortet nicht (Zeitüberschreitung)"
+
+    if proc.returncode == 0:
+        try:
+            data = json.loads(proc.stdout or "{}")
+            if not data.get("is_error", False):
+                return True, ""
+        except json.JSONDecodeError:
+            return True, ""
+
+    detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+    message = detail[-1][:120] if detail else "unbekannter Fehler"
+    return False, message
+
+
 def _check_setup(cfg: Config) -> int:
     """Prüft Abhängigkeiten und Modelle, bevor irgendetwas startet."""
     from pathlib import Path
@@ -44,18 +76,38 @@ def _check_setup(cfg: Config) -> int:
         print(f"[{mark}] {label}" + (f"  -> {hint}" if not good and hint else ""))
         ok = ok and good
 
-    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
-    report("Anthropic-Zugang", has_key,
-           "ANTHROPIC_API_KEY in .env setzen oder 'ant auth login' ausführen")
+    uses_cli = cfg.brain.backend != "api"
 
-    for module, hint in (
-        ("anthropic", "pip install anthropic"),
+    if uses_cli:
+        from .brain.cli import cli_path
+
+        binary = cli_path(cfg.brain.cli.binary)
+        report("Claude-Code-CLI", binary is not None,
+               "npm install -g @anthropic-ai/claude-code")
+        if binary is not None:
+            logged_in, detail = _claude_login_state(binary)
+            report("Claude-Anmeldung (Abo)", logged_in,
+                   detail or "einmal 'claude' im Terminal starten und anmelden")
+        print("       Backend: Claude-Abo über die CLI - keine API-Kosten.")
+    else:
+        has_key = bool(os.environ.get("ANTHROPIC_API_KEY")
+                       or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+        report("Anthropic-API-Zugang", has_key,
+               "ANTHROPIC_API_KEY in .env setzen oder 'ant auth login' ausführen")
+        print("       Backend: API - verbraucht API-Guthaben (kostet Geld).")
+
+    modules = [
         ("aiohttp", "pip install aiohttp"),
         ("numpy", "pip install numpy"),
         ("sounddevice", "pip install sounddevice && sudo pacman -S portaudio"),
         ("faster_whisper", "pip install faster-whisper"),
         ("psutil", "pip install psutil"),
-    ):
+    ]
+    if not uses_cli:
+        # Nur das API-Backend braucht das Paket.
+        modules.insert(0, ("anthropic", "pip install anthropic"))
+
+    for module, hint in modules:
         try:
             __import__(module)
             report(f"Python-Modul {module}", True)

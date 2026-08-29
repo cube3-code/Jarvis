@@ -4,19 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from typing import Any, Callable
 
 import anthropic
 
 from ..config import BrainConfig, Config
+from .sentences import SentenceEmitter
 from .tools import TOOL_DEFINITIONS, LocalTools
 
 log = logging.getLogger(__name__)
-
-# Satzende für die stückweise Übergabe an die Sprachausgabe.
-_FLUSH_AT = re.compile(r"[.!?…:]\s|\n")
-
 
 class Brain:
     """Hält den Gesprächsverlauf und führt die Werkzeug-Schleife aus."""
@@ -100,25 +96,10 @@ class Brain:
             self._messages.append({"role": "user", "content": user_text})
             self._trim()
 
-            spoken_parts: list[str] = []
-            pending = ""
+            emitter = SentenceEmitter(on_sentence, on_delta)
 
             def emit(text: str, force: bool = False) -> None:
-                nonlocal pending
-                pending += text
-                if on_delta is not None:
-                    on_delta(text)
-                while True:
-                    match = _FLUSH_AT.search(pending)
-                    if not match:
-                        break
-                    sentence, pending = pending[: match.end()].strip(), pending[match.end():]
-                    if sentence and on_sentence is not None:
-                        on_sentence(sentence)
-                if force and pending.strip():
-                    if on_sentence is not None:
-                        on_sentence(pending.strip())
-                    pending = ""
+                emitter.feed(text, force=force)
 
             for _ in range(8):  # Sicherheitsnetz gegen endlose Werkzeug-Ketten
                 if cancelled is not None and cancelled():
@@ -127,16 +108,13 @@ class Brain:
                 response = await self._stream_turn(emit, on_status)
                 self._messages.append({"role": "assistant", "content": response.content})
 
-                for block in response.content:
-                    if block.type == "text":
-                        spoken_parts.append(block.text)
 
                 if response.stop_reason == "refusal":
                     detail = getattr(response, "stop_details", None)
                     log.info("Anfrage abgelehnt: %s", getattr(detail, "category", "unbekannt"))
                     fallback = "Diese Anfrage kann ich nicht beantworten."
                     emit(fallback, force=True)
-                    return "".join(spoken_parts) or fallback
+                    return emitter.text or fallback
 
                 if response.stop_reason == "pause_turn":
                     # Server-Werkzeug pausiert - unverändert fortsetzen.
@@ -150,8 +128,8 @@ class Brain:
                     break
                 self._messages.append({"role": "user", "content": results})
 
-            emit("", force=True)
-            return "".join(spoken_parts).strip()
+            emitter.flush()
+            return emitter.text
 
     async def _stream_turn(self, emit, on_status) -> Any:
         kwargs: dict[str, Any] = {

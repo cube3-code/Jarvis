@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -40,8 +41,6 @@ def build_app(cfg: Config, bus: EventBus, pipeline: Pipeline) -> web.Application
                     return
                 await ws.send_json(event)
 
-        import asyncio
-
         pump_task = asyncio.create_task(pump())
         try:
             async for msg in ws:
@@ -59,6 +58,47 @@ def build_app(cfg: Config, bus: EventBus, pipeline: Pipeline) -> web.Application
             log.info("HUD getrennt")
         return ws
 
+    async def internal_tools(request: web.Request) -> web.StreamResponse:
+        """Werkzeugliste für den MCP-Server (nur mit gültigem Token)."""
+        if not _token_ok(request):
+            raise web.HTTPForbidden(text="ungültiges Token")
+        from .brain.tools import TOOL_DEFINITIONS
+        return web.json_response({"tools": [dict(t) for t in TOOL_DEFINITIONS]})
+
+    async def internal_tool(request: web.Request) -> web.StreamResponse:
+        """Führt ein Werkzeug aus - Aufrufe kommen vom MCP-Kindprozess.
+
+        Nur über 127.0.0.1 erreichbar (der Server bindet nicht nach außen) und
+        zusätzlich mit einem Token abgesichert, das pro Start neu erzeugt wird.
+        """
+        if not _token_ok(request):
+            raise web.HTTPForbidden(text="ungültiges Token")
+        try:
+            data = await request.json()
+        except (json.JSONDecodeError, ValueError):
+            raise web.HTTPBadRequest(text="kein gültiges JSON")
+
+        name = str(data.get("name", ""))
+        payload = data.get("input") or {}
+        if not isinstance(payload, dict):
+            raise web.HTTPBadRequest(text="input muss ein Objekt sein")
+
+        try:
+            # In einen Thread: die Werkzeuge rufen externe Kommandos auf
+            # (sensors, nvidia-smi, wpctl). Synchron ausgeführt würden sie die
+            # Event-Loop anhalten und damit Audio und HUD einfrieren.
+            result = await asyncio.to_thread(pipeline.tools.run, name, payload)
+            return web.json_response({"result": result, "error": False})
+        except Exception as exc:  # Werkzeugfehler darf den Server nicht kippen
+            log.warning("Werkzeug %s fehlgeschlagen: %s", name, exc)
+            return web.json_response({"result": f"Fehler: {exc}", "error": True})
+
+    def _token_ok(request: web.Request) -> bool:
+        expected = getattr(pipeline, "tool_token", "")
+        return bool(expected) and request.headers.get("X-Jarvis-Token") == expected
+
+    app.router.add_post("/internal/tool", internal_tool)
+    app.router.add_post("/internal/tools", internal_tools)
     app.router.add_get("/", index)
     app.router.add_get("/health", health)
     app.router.add_get("/ws", websocket)

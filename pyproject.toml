@@ -9,7 +9,6 @@ description = "Lokaler Sprachassistent im Jarvis-Stil mit Claude-Anbindung und H
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "anthropic>=1.2",
     "aiohttp>=3.9",
     "sounddevice>=0.4.6",
     "numpy>=1.24",
@@ -17,6 +16,10 @@ dependencies = [
     "piper-tts>=1.2",
     "psutil>=5.9",
 ]
+
+[project.optional-dependencies]
+# Nur nötig für JARVIS_BACKEND=api; der Standardbetrieb läuft über das Abo.
+api = ["anthropic>=1.2"]
 
 [project.scripts]
 jarvis = "jarvis.__main__:main"

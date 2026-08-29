@@ -12,12 +12,11 @@ import re
 import time
 from typing import Any
 
-import anthropic
-
 from .audio.capture import MicrophoneStream
 from .audio.stt import SpeechToText
 from .audio.tts import TextToSpeech
-from .brain.client import Brain
+from .brain import make_brain, new_tool_token
+from .brain.errors import describe_failure
 from .brain.tools import LocalTools
 from .bus import EventBus
 from .config import Config
@@ -36,7 +35,9 @@ class Pipeline:
         self.stt = SpeechToText(cfg.stt)
         self.tts = TextToSpeech(cfg.tts)
         self.tools = LocalTools(cfg.memory_path, hud_publish=self._publish_panel)
-        self.brain = Brain(cfg, self.tools)
+        # Token für den MCP-Kindprozess; der HUD-Server prüft es bei jedem Aufruf.
+        self.tool_token = new_tool_token()
+        self.brain = make_brain(cfg, self.tools, self.tool_token)
 
         self._busy = asyncio.Lock()
         self._last_reply_at = 0.0
@@ -201,21 +202,17 @@ class Pipeline:
                     on_status=on_status,
                     cancelled=lambda: self._cancelled,
                 )
-            except anthropic.APIConnectionError:
-                reply = "Keine Verbindung zur Claude-Schnittstelle."
-                self._speech_queue.put_nowait((reply, "de"))
-            except anthropic.RateLimitError:
-                reply = "Das Anfragelimit ist erreicht. Versuch es gleich noch einmal."
-                self._speech_queue.put_nowait((reply, "de"))
-            except anthropic.AuthenticationError:
-                reply = "Der API-Schlüssel wird nicht akzeptiert."
-                self._speech_queue.put_nowait((reply, "de"))
-            except Exception:
+            except Exception as exc:
                 log.exception("Antwort fehlgeschlagen")
-                reply = "Da ist etwas schiefgelaufen."
+                reply = describe_failure(exc)
                 self._speech_queue.put_nowait((reply, "de"))
 
             self.bus.publish("reply", text=reply)
+
+            # Abo-Auslastung ans HUD, sofern das CLI-Backend sie gemeldet hat.
+            limits = getattr(self.brain, "limits", None)
+            if limits:
+                self.bus.publish("quota", **limits)
 
             # Warten, bis alles Gesprochene raus ist, bevor das Mikro aufgeht.
             await self._speech_queue.join()

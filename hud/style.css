@@ -353,3 +353,7 @@ body[data-state="idle"] .spin-fast { animation-duration: 16s; }
 @media (prefers-reduced-motion: reduce) {
   .spin-slow, .spin-slow-rev, .spin-rev, .spin-fast, .grid-bg, .core-inner { animation: none; }
 }
+
+/* Abo-Kontingent: unauffällig, bis es knapp wird. */
+#quota-detail[data-level="warn"] { color: var(--amber); }
+#quota-detail[data-level="high"] { color: var(--red); }
