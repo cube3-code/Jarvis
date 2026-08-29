@@ -18,20 +18,29 @@ Den Rechner verlässt nur der erkannte **Text** — nie dein Audio.
 
 ## Installation
 
+Zeile für Zeile eingeben — nicht als Block einfügen, sonst laufen die Befehle
+weiter, obwohl einer davor fehlgeschlagen ist.
+
 ```bash
-git clone <dieses-repo> ~/Jarvis && cd ~/Jarvis
+git clone https://github.com/cube3-code/Jarvis.git ~/Jarvis
+cd ~/Jarvis
 ./scripts/install.sh
 ```
+
+> Solange der Einrichtungs-PR noch offen ist, liegt der Code nicht auf `main`.
+> Bis zum Merge stattdessen den Branch klonen:
+> `git clone -b claude/jarvis-cachy-os-env-7kydvl https://github.com/cube3-code/Jarvis.git ~/Jarvis`
 
 Das Skript installiert Systempakete (`portaudio`, `ffmpeg`, `espeak-ng`), legt ein
 Python-Venv unter `.venv/` an, zieht die Abhängigkeiten und lädt die
 Piper-Stimmen nach `~/.local/share/jarvis/models/`.
 
 Danach den API-Schlüssel eintragen — aus der
-[Anthropic Console](https://console.anthropic.com/settings/keys):
+[Anthropic Console](https://console.anthropic.com/settings/keys). Trag deinen
+Editor ein; `nano` ist auf CachyOS immer da:
 
 ```bash
-$EDITOR .env      # ANTHROPIC_API_KEY=sk-ant-...
+nano .env         # ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 Einrichtung prüfen:
